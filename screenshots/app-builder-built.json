@@ -1,0 +1,38 @@
+{
+  "url": "http://127.0.0.1:8081/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Baila Conmigo",
+      "hasCanvas": false,
+      "bodyTextLen": 1035,
+      "bodyTextHash": "8ede21d8ca7b3f070270631253e56448e3f99ba73c32bdc1aa36c48ec7db9d41",
+      "bodyTextPrefix": "Elige una foto Desde archivos o cámara. Esa figura es quien va a",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-built.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Baila Conmigo",
+      "hasCanvas": false,
+      "bodyTextLen": 1035,
+      "bodyTextHash": "8ede21d8ca7b3f070270631253e56448e3f99ba73c32bdc1aa36c48ec7db9d41",
+      "bodyTextPrefix": "Elige una foto Desde archivos o cámara. Esa figura es quien va a",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-built-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/app-builder-built.json",
+  "divergesFromBaseline": false,
+  "baselineReasons": []
+}

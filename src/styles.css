@@ -1,0 +1,285 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces", ui-serif, Georgia, "Times New Roman", serif;
+
+  --color-bg: #0c0b0a;
+  --color-surface: #161412;
+  --color-elevated: #1f1b18;
+  --color-fg: #f4efe6;
+  --color-muted: #9c9488;
+  --color-subtle: #6f685e;
+  --color-accent: #f0e6d6;
+  --color-accent-fg: #14110e;
+  --color-live: #c45c4a;
+  --color-ok: #7d9a7a;
+  --color-go: #2f8f4e;
+  --color-go-fg: #f6f3ea;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-2xl: 32px;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-quick: 150ms;
+  --motion-fast: 250ms;
+  --motion-slow: 400ms;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  html,
+  body,
+  #app {
+    min-height: 100dvh;
+    background: var(--color-bg);
+    color: var(--color-fg);
+  }
+
+  body {
+    font-family: var(--font-sans);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  .file-ghost {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    opacity: 0.01;
+    z-index: 0;
+    border: 0;
+  }
+}
+
+.stagger-in > * {
+  animation: rise 0.5s var(--ease-smooth-out) both;
+}
+.stagger-in > *:nth-child(1) {
+  animation-delay: 40ms;
+}
+.stagger-in > *:nth-child(2) {
+  animation-delay: 90ms;
+}
+.stagger-in > *:nth-child(3) {
+  animation-delay: 140ms;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+.dancer {
+  transform-origin: 50% 85%;
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+.dancer.is-dancing[data-dance="salsa"] {
+  animation: sway-salsa 1.32s ease-in-out infinite;
+}
+.dancer.is-dancing[data-dance="bachata"] {
+  animation: sway-bachata 1.85s ease-in-out infinite;
+}
+.dancer.is-dancing[data-dance="cumbia"] {
+  animation: sway-cumbia 0.92s ease-in-out infinite;
+}
+.dancer.is-dancing[data-dance="cueca"] {
+  animation: sway-cueca 0.7s ease-in-out infinite;
+}
+.dancer.is-dancing[data-dance="tango"] {
+  animation: sway-tango 2.4s ease-in-out infinite;
+}
+.dancer.is-dancing[data-dance="merengue"] {
+  animation: sway-merengue 0.55s ease-in-out infinite;
+}
+.dancer.is-dancing[data-dance="reggaeton"] {
+  animation: sway-reggaeton 0.95s ease-in-out infinite;
+}
+.dancer.is-dancing[data-dance="vals"] {
+  animation: sway-vals 2.1s ease-in-out infinite;
+}
+.dancer.is-dancing[data-dance="hiphop"] {
+  animation: sway-hiphop 0.8s ease-in-out infinite;
+}
+.dancer.is-dancing[data-dance="samba"] {
+  animation: sway-samba 0.48s ease-in-out infinite;
+}
+
+.dancer.is-dancing {
+  animation: sway-salsa 1.32s ease-in-out infinite;
+  filter: drop-shadow(0 0 24px rgba(47, 143, 78, 0.35));
+}
+
+@keyframes sway-salsa {
+  0%,
+  100% {
+    transform: rotate(-8deg) translateX(-10px) scale(1);
+  }
+  50% {
+    transform: rotate(8deg) translateX(10px) scale(1.02);
+  }
+}
+@keyframes sway-bachata {
+  0%,
+  100% {
+    transform: rotate(-4deg) translateY(0) skewX(-2deg);
+  }
+  50% {
+    transform: rotate(4deg) translateY(6px) skewX(2deg);
+  }
+}
+@keyframes sway-cumbia {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-14px) rotate(3deg);
+  }
+}
+@keyframes sway-cueca {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(-6deg);
+  }
+  25% {
+    transform: translate(8px, -16px) rotate(2deg);
+  }
+  50% {
+    transform: translate(0, 0) rotate(6deg);
+  }
+  75% {
+    transform: translate(-8px, -16px) rotate(-2deg);
+  }
+}
+@keyframes sway-tango {
+  0%,
+  100% {
+    transform: rotate(-12deg) translateX(-8px) scale(1);
+  }
+  40% {
+    transform: rotate(10deg) translateX(12px) scale(1.04);
+  }
+  55% {
+    transform: rotate(10deg) translateX(12px) scale(1.04);
+  }
+}
+@keyframes sway-merengue {
+  0%,
+  100% {
+    transform: translateX(-6px) rotate(-2deg);
+  }
+  50% {
+    transform: translateX(6px) rotate(2deg);
+  }
+}
+@keyframes sway-reggaeton {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  50% {
+    transform: translateY(8px) scale(1.04, 0.96);
+  }
+}
+@keyframes sway-vals {
+  0% {
+    transform: rotate(-6deg) translateX(-16px);
+  }
+  50% {
+    transform: rotate(6deg) translateX(16px);
+  }
+  100% {
+    transform: rotate(-6deg) translateX(-16px);
+  }
+}
+@keyframes sway-hiphop {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+  20% {
+    transform: translateY(-10px) rotate(-4deg) scale(1.03);
+  }
+  40% {
+    transform: translateY(4px) rotate(3deg) scale(0.98);
+  }
+  70% {
+    transform: translateY(-6px) rotate(0deg);
+  }
+}
+@keyframes sway-samba {
+  0%,
+  100% {
+    transform: rotate(-5deg) translateY(0) skewX(-3deg);
+  }
+  50% {
+    transform: rotate(5deg) translateY(-10px) skewX(3deg);
+  }
+}
+
+.shimmer {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--color-accent),
+    transparent
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: shimmer 1.6s linear infinite;
+  color: transparent;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stagger-in > *,
+  .shimmer {
+    animation: none !important;
+  }
+}
