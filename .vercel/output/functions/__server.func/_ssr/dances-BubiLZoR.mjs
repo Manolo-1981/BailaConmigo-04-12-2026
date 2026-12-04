@@ -1,4 +1,4 @@
-//#region node_modules/.nitro/vite/services/ssr/assets/dances-BTTO9PcO.js
+//#region node_modules/.nitro/vite/services/ssr/assets/dances-BubiLZoR.js
 var DURATIONS = [15, 26];
 var ASPECTS = [
 	{
@@ -97,6 +97,22 @@ var DANCES = [
 		beat: "Vibrante",
 		prompt: "The same person from the photo — identical face, age, skin, hair, glasses if any, body and clothing — dances samba no pé: fast bouncing feet, rolling hips, lively shoulders, joyful face. Full body visible. Samba batucada on beat. Warm outdoor street at golden hour. Preserve identity exactly. No extra people, fully clothed, tasteful carnival energy without costume overload.",
 		pair: "They dance samba no pé as a pair: fast bouncing feet, rolling hips, lively shoulders, joyful faces, circling slightly. Batucada on beat."
+	},
+	{
+		id: "rock",
+		name: "Rock salvaje",
+		origin: "Rock",
+		beat: "Guitarra y golpe",
+		prompt: "The same person from the photo — identical face, age, skin, hair, glasses if any, body and clothing — dances wild rock and roll: wide stance, hard stomps, controlled headbanging, air-guitar bursts, fist pumps and a spin in place. Full body visible. Distorted electric guitar and a driving drum beat, on tempo. Dark club stage, white spotlight, a little haze. Fully clothed, tasteful, energetic but not violent. Preserve identity exactly. No extra people.",
+		pair: "They dance wild rock together on a club stage: stomps, controlled head movement, air-guitar and fist pumps, facing each other and the crowd. Electric guitar and drums on beat. Fully clothed, energetic, not violent."
+	},
+	{
+		id: "disco",
+		name: "Disco",
+		origin: "Pista",
+		beat: "Cuatro por cuatro",
+		prompt: "The same person from the photo — identical face, age, skin, hair, glasses if any, body and clothing — dances classic disco: pointing finger, rolling hips, Saturday-night side steps, a spin and a pose. Full body visible. Four-on-the-floor disco with strings and a steady kick, on beat. Mirror-ball lights over a warm dance floor. Fully clothed, tasteful, joyful. Preserve identity exactly. No extra people.",
+		pair: "They dance classic disco as a pair: pointing, hip rolls, side steps, a shared spin and a pose under a mirror ball. Four-on-the-floor disco beat. Fully clothed and joyful."
 	}
 ];
 function danceById(id) {
@@ -132,5 +148,17 @@ function buildDuoPrompt(dance, aspectRatio, extra) {
 		extraBit
 	].filter(Boolean).join(" ");
 }
+function buildExtendPrompt(dance, people, extra) {
+	const extraBit = extra && extra.trim() ? ` Additional direction: ${extra.trim().slice(0, 240)}` : "";
+	return [
+		"Extend this dance video from its last moment. Seamless continuation, no cut, no new scene, no pose reset.",
+		"Same rhythm, same clothes, same place, same camera feel. The body is already moving.",
+		"Feet step, knees bend, hips and torso stay on the beat, arms keep the choreography.",
+		people === 2 ? "Both people already in the video keep dancing together. Do not add or remove anyone. Do not swap their faces." : "The same single person keeps dancing. Do not add anyone.",
+		people === 2 ? dance.pair : dance.prompt,
+		"Fully clothed, tasteful.",
+		extraBit
+	].filter(Boolean).join(" ");
+}
 //#endregion
-export { buildPrompt as a, buildDuoPrompt as i, DANCES as n, danceById as o, DURATIONS as r, ASPECTS as t };
+export { buildExtendPrompt as a, buildDuoPrompt as i, DANCES as n, buildPrompt as o, DURATIONS as r, danceById as s, ASPECTS as t };

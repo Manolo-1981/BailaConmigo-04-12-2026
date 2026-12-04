@@ -118,6 +118,26 @@ export const DANCES: Dance[] = [
     pair:
       "They dance samba no pé as a pair: fast bouncing feet, rolling hips, lively shoulders, joyful faces, circling slightly. Batucada on beat.",
   },
+  {
+    id: "rock",
+    name: "Rock salvaje",
+    origin: "Rock",
+    beat: "Guitarra y golpe",
+    prompt:
+      "The same person from the photo — identical face, age, skin, hair, glasses if any, body and clothing — dances wild rock and roll: wide stance, hard stomps, controlled headbanging, air-guitar bursts, fist pumps and a spin in place. Full body visible. Distorted electric guitar and a driving drum beat, on tempo. Dark club stage, white spotlight, a little haze. Fully clothed, tasteful, energetic but not violent. Preserve identity exactly. No extra people.",
+    pair:
+      "They dance wild rock together on a club stage: stomps, controlled head movement, air-guitar and fist pumps, facing each other and the crowd. Electric guitar and drums on beat. Fully clothed, energetic, not violent.",
+  },
+  {
+    id: "disco",
+    name: "Disco",
+    origin: "Pista",
+    beat: "Cuatro por cuatro",
+    prompt:
+      "The same person from the photo — identical face, age, skin, hair, glasses if any, body and clothing — dances classic disco: pointing finger, rolling hips, Saturday-night side steps, a spin and a pose. Full body visible. Four-on-the-floor disco with strings and a steady kick, on beat. Mirror-ball lights over a warm dance floor. Fully clothed, tasteful, joyful. Preserve identity exactly. No extra people.",
+    pair:
+      "They dance classic disco as a pair: pointing, hip rolls, side steps, a shared spin and a pose under a mirror ball. Four-on-the-floor disco beat. Fully clothed and joyful.",
+  },
 ];
 
 export function danceById(id: string): Dance {
@@ -178,6 +198,32 @@ export function buildDuoPrompt(
     dance.pair,
     frame,
     "If a photo is a close portrait, show that same person full-body with the same face.",
+    extraBit,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+export function buildExtendPrompt(
+  dance: Dance,
+  people: 1 | 2,
+  extra?: string,
+): string {
+  const extraBit =
+    extra && extra.trim()
+      ? ` Additional direction: ${extra.trim().slice(0, 240)}`
+      : "";
+  const who =
+    people === 2
+      ? "Both people already in the video keep dancing together. Do not add or remove anyone. Do not swap their faces."
+      : "The same single person keeps dancing. Do not add anyone.";
+  return [
+    "Extend this dance video from its last moment. Seamless continuation, no cut, no new scene, no pose reset.",
+    "Same rhythm, same clothes, same place, same camera feel. The body is already moving.",
+    "Feet step, knees bend, hips and torso stay on the beat, arms keep the choreography.",
+    who,
+    people === 2 ? dance.pair : dance.prompt,
+    "Fully clothed, tasteful.",
     extraBit,
   ]
     .filter(Boolean)

@@ -1,0 +1,1770 @@
+BAILA CONMIGO — código para copiar y pegar
+Son 7 archivos. Cada uno empieza con ===== NOMBRE =====
+
+
+===== src/components/studio.tsx =====
+
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  Camera,
+  Copy,
+  Download,
+  FolderOpen,
+  ImagePlus,
+  LoaderCircle,
+  Music2,
+  Pause,
+  Play,
+  RotateCcw,
+  Share2,
+  Trash2,
+  Users,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/cn";
+import {
+  ASPECTS,
+  DANCES,
+  DURATIONS,
+  danceById,
+  type AspectRatio,
+  type Duration,
+} from "@/lib/dances";
+import { loadCast, loadClips, loadPartner, loadPhoto, removeClip, saveCast, saveClip, savePartner, savePhoto, type Cast, type Clip } from "@/lib/history";
+import { compressImage } from "@/lib/image";
+import {
+  getAiStatus,
+  pollDanceVideo,
+  startDanceVideo,
+} from "@/lib/imagine-video";
+import {
+  clipCaption,
+  clipFileName,
+  copyText,
+  saveVideo,
+  shareApp,
+  shareVideo,
+} from "@/lib/share";
+
+type Phase = "idle" | "starting" | "generating" | "done" | "error";
+
+const HINTS = [
+  "Animando a tu figura",
+  "Marcando los pasos",
+  "Moviendo cadera y brazos",
+  "Afinando el ritmo",
+  "Cerrando la toma",
+];
+
+export function Studio() {
+  const [cast, setCast] = useState<Cast>("solo");
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [partner, setPartner] = useState<string | null>(null);
+  const [danceId, setDanceId] = useState(DANCES[0].id);
+  const [duration, setDuration] = useState<Duration>(15);
+  const [aspect, setAspect] = useState<AspectRatio>("9:16");
+  const [extra, setExtra] = useState("");
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [error, setError] = useState<string | null>(null);
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [requestId, setRequestId] = useState<string | null>(null);
+  const [hintIndex, setHintIndex] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
+  const [aiOn, setAiOn] = useState<boolean | null>(null);
+  const [clips, setClips] = useState<Clip[]>([]);
+  const [dragOver, setDragOver] = useState<"a" | "b" | null>(null);
+  const [reading, setReading] = useState<"a" | "b" | null>(null);
+  const [dancing, setDancing] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const fileBRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const cameraBRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const startedAt = useRef<number>(0);
+
+  const dance = useMemo(() => danceById(danceId), [danceId]);
+  const busy = phase === "starting" || phase === "generating";
+  const duo = cast === "duo";
+  const ready = Boolean(photo) && (!duo || Boolean(partner));
+  const clipMeta = useRef({ danceId, duration, aspect, photo });
+  clipMeta.current = { danceId, duration, aspect, photo };
+
+  useEffect(() => {
+    setClips(loadClips());
+    const stored = loadPhoto();
+    if (stored) setPhoto(stored);
+    const storedPartner = loadPartner();
+    if (storedPartner) setPartner(storedPartner);
+    setCast(loadCast());
+    void getAiStatus().then((s) => setAiOn(s.available));
+  }, []);
+
+  useEffect(() => {
+    if (!busy) return;
+    const hints = window.setInterval(
+      () => setHintIndex((i) => (i + 1) % HINTS.length),
+      4200,
+    );
+    const tick = window.setInterval(
+      () => setElapsed(Math.floor((Date.now() - startedAt.current) / 1000)),
+      500,
+    );
+    return () => {
+      window.clearInterval(hints);
+      window.clearInterval(tick);
+    };
+  }, [busy]);
+
+  useEffect(() => {
+    if (phase !== "generating" || !requestId) return;
+    let cancelled = false;
+    let timer: number | undefined;
+
+    const poll = async () => {
+      try {
+        const result = await pollDanceVideo({ data: { requestId } });
+        if (cancelled) return;
+        if (result.status === "done") {
+          const meta = clipMeta.current;
+          setVideoUrl(result.url);
+          setPhase("done");
+          setClips(
+            saveClip({
+              id: requestId,
+              danceId: meta.danceId,
+              duration: meta.duration,
+              aspectRatio: meta.aspect,
+              videoUrl: result.url,
+              thumb: meta.photo ?? "",
+              createdAt: Date.now(),
+            }),
+          );
+          toast.success("Tu baile está listo");
+          setDancing(true);
+          return;
+        }
+        if (result.status === "failed") {
+          setError(result.error);
+          setPhase("error");
+          toast.error(result.error);
+          return;
+        }
+        if (Date.now() - startedAt.current > 8 * 60 * 1000) {
+          setError("Está tardando más de lo habitual. Inténtalo de nuevo.");
+          setPhase("error");
+          return;
+        }
+        timer = window.setTimeout(() => void poll(), 4000);
+      } catch {
+        if (cancelled) return;
+        timer = window.setTimeout(() => void poll(), 5000);
+      }
+    };
+
+    timer = window.setTimeout(() => void poll(), 3500);
+    return () => {
+      cancelled = true;
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [phase, requestId]);
+
+  const onFiles = useCallback(async (slot: "a" | "b", files: FileList | File[] | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    setReading(slot);
+    try {
+      const dataUrl = await Promise.race([
+        compressImage(file),
+        new Promise<never>((_, reject) =>
+          window.setTimeout(
+            () =>
+              reject(
+                new Error("La foto tardó demasiado. Prueba una más liviana."),
+              ),
+            15000,
+          ),
+        ),
+      ]);
+      if (slot === "a") {
+        setPhoto(dataUrl);
+        savePhoto(dataUrl);
+      } else {
+        setPartner(dataUrl);
+        savePartner(dataUrl);
+      }
+      setVideoUrl(null);
+      setPhase("idle");
+      setError(null);
+      setDancing(false);
+      toast.success(slot === "a" ? "Primera foto lista" : "Segunda foto lista");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo leer la foto.");
+    } finally {
+      setReading(null);
+    }
+  }, []);
+
+  const openPicker = (ref: RefObject<HTMLInputElement | null>) => {
+    const el = ref.current;
+    if (!el || reading) return;
+    el.value = "";
+    el.click();
+  };
+
+  const handleInput = (slot: "a" | "b", el: HTMLInputElement) => {
+    const copy = el.files?.length ? Array.from(el.files) : [];
+    el.value = "";
+    if (copy.length) void onFiles(slot, copy);
+  };
+
+  const generate = useCallback(async () => {
+    if (!photo) {
+      toast.error("Elige la primera foto.");
+      return;
+    }
+    if (duo && !partner) {
+      toast.error("Elige la segunda foto.");
+      return;
+    }
+    setPhase("starting");
+    setError(null);
+    setVideoUrl(null);
+    setDancing(false);
+    setHintIndex(0);
+    startedAt.current = Date.now();
+    setElapsed(0);
+    try {
+      const result = await startDanceVideo({
+        data: {
+          imageDataUrl: photo,
+          partnerDataUrl: duo && partner ? partner : undefined,
+          danceId,
+          duration: 15,
+          aspectRatio: aspect,
+          extra: extra.trim() || undefined,
+        },
+      });
+      if (!result.ok) {
+        setError(result.error);
+        setPhase("error");
+        toast.error(result.error);
+        return;
+      }
+      setRequestId(result.requestId);
+      setPhase("generating");
+    } catch {
+      setError("No se pudo iniciar el baile. Inténtalo de nuevo.");
+      setPhase("error");
+    }
+  }, [photo, partner, duo, danceId, aspect, extra]);
+
+  const resetTake = () => {
+    setVideoUrl(null);
+    setPhase("idle");
+    setError(null);
+    setRequestId(null);
+  };
+
+  const toggleDance = () => {
+    if (!photo || (duo && !partner)) {
+      toast.error(duo ? "Sube las dos fotos." : "Elige una foto primero.");
+      return;
+    }
+    if (busy) {
+      setPhase("idle");
+      setRequestId(null);
+      setDancing(false);
+      toast.message("Detenido.");
+      return;
+    }
+    if (videoUrl && phase === "done") {
+      const node = videoRef.current;
+      if (node && !node.paused) {
+        node.pause();
+        setDancing(false);
+        return;
+      }
+      void node?.play();
+      setDancing(true);
+      return;
+    }
+    void generate();
+  };
+
+  const fileName = clipFileName(dance.id, duration, aspect);
+  const caption = clipCaption(dance.name);
+
+  const onShareVideo = async () => {
+    if (!videoUrl) return;
+    const result = await shareVideo({
+      url: videoUrl,
+      fileName,
+      title: `Baila Conmigo · ${dance.name}`,
+      text: caption,
+    });
+    if (result === "shared") toast.success("Elige TikTok, CapCut o WhatsApp");
+    if (result === "saved") toast.success("Video guardado en Descargas");
+    if (result === "opened") toast.message("Abre el video y compártelo desde ahí");
+  };
+
+  const onSaveVideo = async () => {
+    if (!videoUrl) return;
+    const ok = await saveVideo(videoUrl, fileName);
+    toast.success(ok ? "Guardado. Ábrelo en CapCut o TikTok." : "Se abrió el video para guardarlo.");
+  };
+
+  const onCopyCaption = async () => {
+    try {
+      await copyText(caption);
+      toast.success("Texto copiado para pegar en TikTok o Reels");
+    } catch {
+      toast.error("No se pudo copiar el texto.");
+    }
+  };
+
+  const onShareApp = async () => {
+    const result = await shareApp();
+    if (result === "shared") toast.success("Comparte el enlace de la app");
+    if (result === "copied") toast.success("Enlace copiado");
+  };
+
+  const stageRatio =
+    aspect === "9:16" ? "9 / 16" : aspect === "1:1" ? "1 / 1" : "16 / 9";
+  const stageWidth =
+    aspect === "9:16"
+      ? "w-full max-w-[min(100%,calc(70vh*9/16))]"
+      : aspect === "1:1"
+        ? "w-full max-w-[min(100%,70vh)]"
+        : "w-full";
+
+  return (
+    <div className="relative min-h-dvh bg-bg text-fg">
+      <div
+        className="pointer-events-none absolute inset-0 opacity-40"
+        style={{
+          backgroundImage:
+            "radial-gradient(ellipse 80% 55% at 50% 0%, rgba(240,230,214,0.08), transparent 60%)",
+        }}
+      />
+      <div className="relative mx-auto grid max-w-6xl gap-8 px-4 pb-16 pt-8 sm:px-6 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-12 lg:pt-12">
+        <Stage
+          photo={photo}
+          partner={duo ? partner : null}
+          duo={duo}
+          videoUrl={videoUrl}
+          danceId={danceId}
+          phase={phase}
+          hint={HINTS[hintIndex]}
+          elapsed={elapsed}
+          ratio={stageRatio}
+          widthClass={stageWidth}
+          reading={reading === "a"}
+          dancing={dancing}
+          videoRef={videoRef}
+          onPick={() => openPicker(fileRef)}
+          onPickPartner={() => openPicker(fileBRef)}
+          onToggleDance={toggleDance}
+        />
+
+        <section className="flex min-w-0 flex-col gap-7">
+          <header className="stagger-in space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs font-medium uppercase tracking-[0.22em] text-muted">
+                Estudio de baile
+              </p>
+              <button
+                type="button"
+                onClick={() => void onShareApp()}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition-colors duration-[var(--motion-quick)] hover:text-fg"
+              >
+                <Share2 className="size-3.5" />
+                Compartir app
+              </button>
+            </div>
+            <h1 className="font-display text-4xl font-medium leading-[1.05] tracking-[-0.03em] text-balance sm:text-5xl">
+              Baila Conmigo
+            </h1>
+            <p className="max-w-md text-pretty text-base leading-relaxed text-muted">
+              {duo
+                ? "Dos fotos, un ritmo y ¡A BAILAR! El video las pone a bailar juntas, con la cara de cada una."
+                : "Foto en el recuadro, elige el ritmo y pulsa ¡A BAILAR! Se genera el video de esa persona bailando de verdad. DETENER pausa."}
+            </p>
+          </header>
+
+          <div>
+            <Label>Quién baila</Label>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {(
+                [
+                  ["solo", "Una persona"],
+                  ["duo", "Dos personas"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setCast(id);
+                    saveCast(id);
+                    resetTake();
+                    setDancing(false);
+                  }}
+                  className={cn(
+                    "flex h-11 items-center justify-center gap-2 rounded-[var(--radius-md)] text-sm font-medium transition-[background-color,color] duration-[var(--motion-quick)] disabled:opacity-50",
+                    cast === id
+                      ? "bg-accent text-accent-fg"
+                      : "bg-surface text-muted shadow-[0_0_0_1px_rgba(255,255,255,0.08)]",
+                  )}
+                >
+                  {id === "duo" ? <Users className="size-4" /> : null}
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <PhotoPick
+            label={duo ? "Persona 1" : "Foto"}
+            photo={photo}
+            reading={reading === "a"}
+            dragOver={dragOver === "a"}
+            hint={duo ? "La primera figura del baile." : "Galería o Archivos. Ritmo y segundos se eligen aparte."}
+            onOpen={() => openPicker(fileRef)}
+            onCamera={() => openPicker(cameraRef)}
+            onDragOver={() => setDragOver("a")}
+            onDragLeave={() => setDragOver(null)}
+            onDrop={(files) => void onFiles("a", files)}
+          />
+          {duo ? (
+            <PhotoPick
+              label="Persona 2"
+              photo={partner}
+              reading={reading === "b"}
+              dragOver={dragOver === "b"}
+              hint="La pareja. También desde archivos o cámara."
+              onOpen={() => openPicker(fileBRef)}
+              onCamera={() => openPicker(cameraBRef)}
+              onDragOver={() => setDragOver("b")}
+              onDragLeave={() => setDragOver(null)}
+              onDrop={(files) => void onFiles("b", files)}
+            />
+          ) : null}
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            className="file-ghost"
+            tabIndex={-1}
+            onChange={(e) => handleInput("a", e.currentTarget)}
+          />
+          <input
+            ref={cameraRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="file-ghost"
+            tabIndex={-1}
+            onChange={(e) => handleInput("a", e.currentTarget)}
+          />
+          <input
+            ref={fileBRef}
+            type="file"
+            accept="image/*"
+            className="file-ghost"
+            tabIndex={-1}
+            onChange={(e) => handleInput("b", e.currentTarget)}
+          />
+          <input
+            ref={cameraBRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="file-ghost"
+            tabIndex={-1}
+            onChange={(e) => handleInput("b", e.currentTarget)}
+          />
+
+          <div>
+            <Label>Ritmo</Label>
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-2">
+              {DANCES.map((item) => {
+                const selected = item.id === danceId;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      if (item.id === danceId) return;
+                      setDanceId(item.id);
+                      resetTake();
+                      setDancing(false);
+                    }}
+                    className={cn(
+                      "rounded-[var(--radius-lg)] px-3 py-3 text-left transition-[background-color,box-shadow,color] duration-[var(--motion-quick)] disabled:opacity-50",
+                      selected
+                        ? "bg-accent text-accent-fg"
+                        : "bg-surface text-fg shadow-[0_0_0_1px_rgba(255,255,255,0.08)] hover:shadow-[0_0_0_1px_rgba(255,255,255,0.16)]",
+                    )}
+                  >
+                    <span className="block text-sm font-medium">{item.name}</span>
+                    <span
+                      className={cn(
+                        "mt-0.5 block text-xs",
+                        selected ? "text-accent-fg/70" : "text-subtle",
+                      )}
+                    >
+                      {item.origin} · {item.beat}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <Button
+            type="button"
+            size="lg"
+            variant={dancing ? "live" : "go"}
+            className="w-full text-base font-semibold tracking-wide"
+            disabled={!ready}
+            onClick={toggleDance}
+          >
+            {busy || dancing ? (
+              <>
+                <Pause className="size-4" />
+                DETENER
+              </>
+            ) : (
+              <>
+                <Play className="size-4 ml-0.5" />
+                ¡A BAILAR!
+              </>
+            )}
+          </Button>
+
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div>
+              <Label>Duración</Label>
+              <div className="mt-2 flex gap-2">
+                {DURATIONS.map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setDuration(d);
+                      if (phase === "done" || videoUrl) resetTake();
+                    }}
+                    className={cn(
+                      "h-11 flex-1 rounded-[var(--radius-md)] text-sm font-medium tabular-nums transition-[background-color,color] duration-[var(--motion-quick)] disabled:opacity-50",
+                      duration === d
+                        ? "bg-accent text-accent-fg"
+                        : "bg-surface text-muted shadow-[0_0_0_1px_rgba(255,255,255,0.08)]",
+                    )}
+                  >
+                    {d}s
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <Label>Formato</Label>
+              <div className="mt-2 flex gap-2">
+                {ASPECTS.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    title={a.hint}
+                    disabled={busy}
+                    onClick={() => {
+                      setAspect(a.id);
+                      if (phase === "done" || videoUrl) resetTake();
+                    }}
+                    className={cn(
+                      "h-11 flex-1 rounded-[var(--radius-md)] px-1 text-[11px] font-medium leading-tight transition-[background-color,color] duration-[var(--motion-quick)] disabled:opacity-50 sm:text-xs",
+                      aspect === a.id
+                        ? "bg-accent text-accent-fg"
+                        : "bg-surface text-muted shadow-[0_0_0_1px_rgba(255,255,255,0.08)]",
+                    )}
+                  >
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <Label>Dirección extra</Label>
+            <input
+              value={extra}
+              onChange={(e) => setExtra(e.target.value.slice(0, 240))}
+              placeholder="Ej: sonrisa, cámara lenta, luces de fiesta"
+              className="mt-2 h-11 w-full rounded-[var(--radius-md)] bg-surface px-3 text-sm text-fg shadow-[0_0_0_1px_rgba(255,255,255,0.08)] outline-none placeholder:text-subtle focus-visible:shadow-[0_0_0_1px_rgba(240,230,214,0.45)]"
+            />
+          </div>
+
+          {error ? (
+            <div className="space-y-2 rounded-[var(--radius-md)] bg-live/15 px-3 py-3 text-sm text-fg">
+              <p>{error}</p>
+              {error.toLowerCase().includes("créditos") ? (
+                <a
+                  href="https://grok.com/?_s=usage"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex text-accent underline-offset-4 hover:underline"
+                >
+                  Abrir Uso / créditos en Grok
+                </a>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className="flex flex-col gap-2 sm:flex-row">
+            {phase === "done" && videoUrl ? (
+              <Button
+                size="lg"
+                variant="secondary"
+                className="flex-1"
+                onClick={() => void generate()}
+              >
+                <RotateCcw className="size-4" />
+                Generar otra vez
+              </Button>
+            ) : null}
+            {videoUrl ? (
+              <Button size="lg" variant="ghost" onClick={resetTake}>
+                Nueva toma
+              </Button>
+            ) : null}
+          </div>
+
+          {videoUrl ? (
+            <div className="space-y-3 rounded-[var(--radius-xl)] bg-surface p-4 shadow-[0_0_0_1px_rgba(255,255,255,0.08)]">
+              <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">
+                Publicar
+              </p>
+              <div className="flex flex-col gap-2">
+                <Button
+                  type="button"
+                  size="lg"
+                  variant="secondary"
+                  className="w-full"
+                  onClick={() => void onShareVideo()}
+                >
+                  <Share2 className="size-4" />
+                  Compartir a TikTok, CapCut…
+                </Button>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => void onSaveVideo()}
+                  >
+                    <Download className="size-4" />
+                    Guardar MP4
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => void onCopyCaption()}
+                  >
+                    <Copy className="size-4" />
+                    Copiar texto
+                  </Button>
+                </div>
+              </div>
+              <ul className="space-y-1.5 text-sm leading-relaxed text-muted">
+                <li>
+                  <span className="text-fg">TikTok / Reels.</span> Compartir y
+                  elige la app. Usa formato Vertical.
+                </li>
+                <li>
+                  <span className="text-fg">CapCut.</span> Guardar el MP4 y
+                  ábrelo como proyecto nuevo.
+                </li>
+                <li>
+                  <span className="text-fg">WhatsApp.</span> Compartir al chat
+                  o a un estado.
+                </li>
+              </ul>
+            </div>
+          ) : null}
+
+          {aiOn === false ? (
+            <p className="text-sm text-subtle">
+              El estudio de video está en pausa. Aun así puedes ver cómo se mueve
+              tu foto con cada ritmo.
+            </p>
+          ) : (
+            <p className="text-sm text-subtle">
+              Foto, ritmo y ¡A BAILAR! En pareja sube las dos fotos: el video
+              las hace bailar juntas, con la cara de cada una.
+            </p>
+          )}
+
+          {clips.length > 0 ? (
+            <div>
+              <Label>Tomas guardadas</Label>
+              <ul className="mt-2 flex gap-2 overflow-x-auto pb-1">
+                {clips.map((clip) => (
+                  <li key={clip.id} className="relative shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVideoUrl(clip.videoUrl);
+                        setDanceId(clip.danceId);
+                        setDuration(clip.duration);
+                        setAspect(clip.aspectRatio);
+                        setPhase("done");
+                        if (clip.thumb) setPhoto(clip.thumb);
+                      }}
+                      className="block size-16 overflow-hidden rounded-[var(--radius-md)] bg-elevated"
+                      title={danceById(clip.danceId).name}
+                    >
+                      {clip.thumb ? (
+                        <img
+                          src={clip.thumb}
+                          alt=""
+                          className="size-full object-cover outline outline-1 -outline-offset-1 outline-white/10"
+                        />
+                      ) : (
+                        <Music2 className="m-auto size-4 text-muted" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Quitar toma"
+                      onClick={() => setClips(removeClip(clip.id))}
+                      className="absolute -right-1 -top-1 flex size-6 items-center justify-center rounded-full bg-elevated text-muted shadow-[0_0_0_1px_rgba(255,255,255,0.12)]"
+                    >
+                      <Trash2 className="size-3" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          <p className="text-sm text-subtle">
+            Para dejar la app en el teléfono: menú de Chrome → Añadir a la
+            pantalla de inicio. El enlace de Compartir app sirve para mandársela
+            a alguien.
+          </p>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function Label({ children }: { children: string }) {
+  return (
+    <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">
+      {children}
+    </p>
+  );
+}
+
+function PhotoPick({
+  label,
+  photo,
+  reading,
+  dragOver,
+  hint,
+  onOpen,
+  onCamera,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+}: {
+  label: string;
+  photo: string | null;
+  reading: boolean;
+  dragOver: boolean;
+  hint: string;
+  onOpen: () => void;
+  onCamera: () => void;
+  onDragOver: () => void;
+  onDragLeave: () => void;
+  onDrop: (files: FileList) => void;
+}) {
+  return (
+    <div>
+      <Label>{label}</Label>
+      <button
+        type="button"
+        onClick={onOpen}
+        onDragOver={(e) => {
+          e.preventDefault();
+          onDragOver();
+        }}
+        onDragLeave={onDragLeave}
+        onDrop={(e) => {
+          e.preventDefault();
+          onDragLeave();
+          onDrop(e.dataTransfer.files);
+        }}
+        className={cn(
+          "mt-2 flex w-full items-center gap-4 rounded-[var(--radius-xl)] bg-surface p-3 text-left shadow-[0_0_0_1px_rgba(255,255,255,0.08)] transition-[box-shadow,background-color] duration-[var(--motion-quick)]",
+          dragOver && "shadow-[0_0_0_1px_rgba(240,230,214,0.45)]",
+        )}
+      >
+        <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-md)] bg-elevated">
+          {reading ? (
+            <LoaderCircle className="size-5 animate-spin text-muted" />
+          ) : photo ? (
+            <img
+              src={photo}
+              alt=""
+              className="size-full object-cover outline outline-1 -outline-offset-1 outline-white/10"
+            />
+          ) : (
+            <FolderOpen className="size-5 text-muted" />
+          )}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium">
+            {reading ? "Leyendo archivo…" : photo ? "Cambiar foto" : "Elegir foto de archivos"}
+          </span>
+          <span className="mt-0.5 block text-sm text-subtle">{hint}</span>
+        </span>
+      </button>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <Button type="button" variant="secondary" disabled={reading} onClick={onOpen}>
+          <FolderOpen className="size-4" />
+          Desde archivos
+        </Button>
+        <Button type="button" variant="secondary" disabled={reading} onClick={onCamera}>
+          <Camera className="size-4" />
+          Cámara
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function Stage({
+  photo,
+  partner,
+  duo,
+  videoUrl,
+  danceId,
+  phase,
+  hint,
+  elapsed,
+  ratio,
+  widthClass,
+  reading,
+  dancing,
+  videoRef,
+  onPick,
+  onPickPartner,
+  onToggleDance,
+}: {
+  photo: string | null;
+  partner: string | null;
+  duo: boolean;
+  videoUrl: string | null;
+  danceId: string;
+  phase: Phase;
+  hint: string;
+  elapsed: number;
+  ratio: string;
+  widthClass: string;
+  reading: boolean;
+  dancing: boolean;
+  videoRef: RefObject<HTMLVideoElement | null>;
+  onPick: () => void;
+  onPickPartner: () => void;
+  onToggleDance: () => void;
+}) {
+  const busy = phase === "starting" || phase === "generating";
+  const hasPeople = Boolean(photo) || (duo && Boolean(partner));
+
+  return (
+    <div className="flex justify-center lg:sticky lg:top-8 lg:min-h-[70vh] lg:items-center lg:self-start">
+      <div
+        className={cn(
+          "relative mx-auto overflow-hidden rounded-[var(--radius-2xl)] bg-elevated shadow-[0_0_0_1px_rgba(255,255,255,0.08)]",
+          widthClass,
+        )}
+        style={{ aspectRatio: ratio }}
+      >
+        <img
+          src="/studio-floor.jpg"
+          alt=""
+          className="absolute inset-0 size-full object-cover"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-bg/80 via-bg/20 to-bg/40" />
+
+        {videoUrl && (phase === "done" || phase === "idle") ? (
+          <video
+            ref={videoRef}
+            key={videoUrl}
+            src={videoUrl}
+            className="absolute inset-0 size-full object-cover"
+            controls={false}
+            autoPlay={dancing}
+            loop
+            playsInline
+          />
+        ) : hasPeople ? (
+          <div className="absolute inset-0 flex items-center justify-center gap-3 p-6 pb-24 sm:gap-4 sm:p-8 sm:pb-24">
+            <StagePortrait src={photo} alt="Persona 1" onPick={onPick} wide={!duo} />
+            {duo ? (
+              <StagePortrait src={partner} alt="Persona 2" onPick={onPickPartner} />
+            ) : null}
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onPick}
+            className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center"
+          >
+            <span className="flex size-12 items-center justify-center rounded-full bg-fg/10">
+              {reading ? (
+                <LoaderCircle className="size-5 animate-spin text-accent" />
+              ) : (
+                <ImagePlus className="size-5 text-accent" />
+              )}
+            </span>
+            <span className="font-display text-2xl text-fg">
+              {reading ? "Leyendo archivo…" : duo ? "Elige dos fotos" : "Elige una foto"}
+            </span>
+            <span className="max-w-[16rem] text-sm text-muted">
+              {duo
+                ? "Una foto por persona. Esas dos figuras van a bailar juntas."
+                : "Desde archivos o cámara. Esa figura es quien va a bailar."}
+            </span>
+          </button>
+        )}
+
+        {busy ? (
+          <p className="absolute inset-x-0 bottom-[4.75rem] px-4 text-center text-sm text-accent">
+            {hint}
+            <span className="shimmer">…</span>
+            <span className="ml-2 tabular-nums text-xs text-muted">{elapsed}s</span>
+          </p>
+        ) : null}
+
+        {hasPeople || videoUrl ? (
+          <div className="absolute inset-x-0 bottom-0 p-3">
+            {busy ? (
+              <Button
+                type="button"
+                size="lg"
+                variant="live"
+                className="w-full font-semibold tracking-wide"
+                onClick={onToggleDance}
+              >
+                <Pause className="size-4" />
+                DETENER
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="lg"
+                variant={dancing ? "live" : "go"}
+                className="w-full font-semibold tracking-wide"
+                onClick={onToggleDance}
+              >
+                {dancing ? (
+                  <>
+                    <Pause className="size-4" />
+                    DETENER
+                  </>
+                ) : (
+                  <>
+                    <Play className="size-4 ml-0.5" />
+                    ¡A BAILAR!
+                  </>
+                )}
+              </Button>
+            )}
+          </div>
+        ) : null}
+
+        {phase === "done" && videoUrl ? (
+          <div className="pointer-events-none absolute left-4 top-4 rounded-full bg-bg/70 px-3 py-1 text-xs font-medium uppercase tracking-[0.14em] text-accent">
+            Listo · {danceById(danceId).name}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function StagePortrait({
+  src,
+  alt,
+  onPick,
+  wide = false,
+}: {
+  src: string | null;
+  alt: string;
+  onPick: () => void;
+  wide?: boolean;
+}) {
+  if (!src) {
+    return (
+      <button
+        type="button"
+        onClick={onPick}
+        className="flex h-[62%] w-[34%] flex-col items-center justify-center gap-2 rounded-[var(--radius-xl)] bg-bg/40 text-center shadow-[0_0_0_1px_rgba(255,255,255,0.12)]"
+      >
+        <ImagePlus className="size-5 text-accent" />
+        <span className="px-2 text-xs text-muted">Sube la otra foto</span>
+      </button>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      className={cn(
+        "max-h-[78%] rounded-[var(--radius-xl)] object-cover shadow-[0_24px_60px_rgba(0,0,0,0.55)] outline outline-1 -outline-offset-1 outline-white/15",
+        wide ? "max-w-[70%]" : "w-[38%]",
+      )}
+    />
+  );
+}
+
+
+===== src/lib/dances.ts =====
+
+export const DURATIONS = [15, 26] as const;
+export type Duration = (typeof DURATIONS)[number];
+
+export const ASPECTS = [
+  { id: "9:16" as const, label: "Vertical", hint: "Reels / TikTok" },
+  { id: "1:1" as const, label: "Cuadrado", hint: "Feed" },
+  { id: "16:9" as const, label: "Horizontal", hint: "YouTube" },
+];
+export type AspectRatio = (typeof ASPECTS)[number]["id"];
+
+export type Dance = {
+  id: string;
+  name: string;
+  origin: string;
+  beat: string;
+  prompt: string;
+  pair: string;
+};
+
+export const DANCES: Dance[] = [
+  {
+    id: "salsa",
+    name: "Salsa",
+    origin: "Caribe",
+    beat: "Rápido, brillante",
+    prompt:
+      "The same person from the photo — identical face, age, skin, hair, glasses if any, body and clothing — dances solo salsa with confident Cuban motion: quick footwork, sharp hip isolations, stylish arm work and a clean spin. Full body visible head to toe, on beat with lively salsa music. Warm nightclub floor, tungsten spotlight, cinematic mid-shot circling slowly. Preserve identity exactly. No extra people, no morphing, fully clothed, tasteful.",
+    pair:
+      "They dance salsa as partners: cross-body lead, quick footwork, hip isolations, a shared turn and a dip that stays fully clothed. Both full bodies visible, on a lively salsa beat.",
+  },
+  {
+    id: "bachata",
+    name: "Bachata",
+    origin: "Dominicana",
+    beat: "Suave, romántico",
+    prompt:
+      "The same person from the photo — identical face, age, skin, hair, glasses if any, body and clothing — dances solo bachata: close-body hip rolls, side steps, gentle body waves and a slow turn. Full body visible. Sensual but tasteful, fully clothed. Soft guitar bachata music on beat. Dim club, warm side light, slow camera drift. Preserve identity exactly. No extra people.",
+    pair:
+      "They dance bachata as a close couple: side steps, hip rolls, a gentle body wave and a slow shared turn. Tasteful, fully clothed, soft guitar bachata on beat.",
+  },
+  {
+    id: "cumbia",
+    name: "Cumbia",
+    origin: "Latam",
+    beat: "Alegre, saltado",
+    prompt:
+      "The same person from the photo — identical face, age, skin, hair, glasses if any, body and clothing — dances festive cumbia: bouncing side steps, shoulder sway, smiling, light hops in place. Full body visible. Accordion-forward cumbia music on beat. Colorful but realistic fiesta patio at dusk, string lights bokeh, handheld energy. Preserve identity exactly. No extra people, fully clothed, tasteful.",
+    pair:
+      "They dance festive cumbia side by side and circling each other: bouncing steps, shoulder sway, smiles, light hops. Accordion cumbia on beat.",
+  },
+  {
+    id: "cueca",
+    name: "Cueca",
+    origin: "Chile",
+    beat: "Pañuelo y zapateo",
+    prompt:
+      "The same person from the photo — identical face, age, skin, hair, glasses if any, body and clothing — dances Chilean cueca solo: small hopping zapateo steps, circling, waving a white handkerchief in one hand with playful pauses. Full body visible. Traditional cueca music with guitar and harp, on beat. Wooden ramada patio, late afternoon sun, Chilean folk atmosphere. Preserve identity exactly. No extra people, fully clothed, tasteful.",
+    pair:
+      "They dance Chilean cueca as a couple: hopping zapateo, circling each other, each waving a white handkerchief, playful pauses and a smile. Guitar and harp cueca on beat, wooden ramada.",
+  },
+  {
+    id: "tango",
+    name: "Tango",
+    origin: "Argentina",
+    beat: "Dramático",
+    prompt:
+      "The same person from the photo — identical face, age, skin, hair, glasses if any, body and clothing — dances expressive solo tango: long strides, dramatic pauses, sharp head snaps, ochos and a deep lunge. Full body visible. Melancholic bandoneon tango music on beat. Dark milonga, single hard spotlight, high contrast cinematic. Preserve identity exactly. No extra people, fully clothed, tasteful.",
+    pair:
+      "They dance Argentine tango as partners in close embrace: long strides, ochos, dramatic pauses, a tasteful lunge. Bandoneon on beat, dark milonga spotlight.",
+  },
+  {
+    id: "merengue",
+    name: "Merengue",
+    origin: "Dominicana",
+    beat: "Marcha alegre",
+    prompt:
+      "The same person from the photo — identical face, age, skin, hair, glasses if any, body and clothing — dances merengue: marching two-step, hip twist, cheerful arm swing. Full body visible. Fast merengue music on beat. Bright tropical club, warm practical lights. Preserve identity exactly. No extra people, fully clothed, tasteful.",
+    pair:
+      "They dance merengue as a couple: marching two-step together, hip twist, cheerful arm swing. Fast merengue on beat.",
+  },
+  {
+    id: "reggaeton",
+    name: "Reggaetón",
+    origin: "Urbano",
+    beat: "Dembow",
+    prompt:
+      "The same person from the photo — identical face, age, skin, hair, glasses if any, body and clothing — dances tasteful urban reggaeton: rhythmic chest isolations, knee bounces, confident steps, fully clothed, not sexualized. Full body visible. Dembow beat music on tempo. Neon-lit but realistic city rooftop at night, cinematic. Preserve identity exactly. No extra people.",
+    pair:
+      "They dance tasteful urban reggaeton facing each other: knee bounces, chest isolations, confident steps, fully clothed, not sexualized. Dembow on tempo.",
+  },
+  {
+    id: "vals",
+    name: "Vals",
+    origin: "Clásico",
+    beat: "Tres tiempos",
+    prompt:
+      "The same person from the photo — identical face, age, skin, hair, glasses if any, body and clothing — dances an elegant solo waltz: rising and falling in 3/4, graceful turns, open arms, floating across the floor. Full body visible. Waltz orchestra music on beat. Grand ballroom, chandelier bokeh, slow orbiting camera. Preserve identity exactly. No extra people, fully clothed, tasteful.",
+    pair:
+      "They dance a ballroom waltz together: rise and fall in 3/4, turning as a couple across the floor, open frame, elegant and fully clothed. Waltz orchestra on beat.",
+  },
+  {
+    id: "hiphop",
+    name: "Hip-hop",
+    origin: "Calle",
+    beat: "Fuerte, marcado",
+    prompt:
+      "The same person from the photo — identical face, age, skin, hair, glasses if any, body and clothing — dances hip-hop: bounce, isolations, a freeze, a pop and a clean groove in place. Full body visible. Punchy hip-hop instrumental on beat. Industrial warehouse studio, hard rim light. Preserve identity exactly. No extra people, fully clothed, tasteful.",
+    pair:
+      "They dance hip-hop together: shared bounce, isolations, a freeze and a groove, trading energy but staying side by side. Punchy instrumental on beat.",
+  },
+  {
+    id: "samba",
+    name: "Samba",
+    origin: "Brasil",
+    beat: "Vibrante",
+    prompt:
+      "The same person from the photo — identical face, age, skin, hair, glasses if any, body and clothing — dances samba no pé: fast bouncing feet, rolling hips, lively shoulders, joyful face. Full body visible. Samba batucada on beat. Warm outdoor street at golden hour. Preserve identity exactly. No extra people, fully clothed, tasteful carnival energy without costume overload.",
+    pair:
+      "They dance samba no pé as a pair: fast bouncing feet, rolling hips, lively shoulders, joyful faces, circling slightly. Batucada on beat.",
+  },
+];
+
+export function danceById(id: string): Dance {
+  return DANCES.find((d) => d.id === id) ?? DANCES[0];
+}
+
+export function buildPrompt(
+  dance: Dance,
+  aspectRatio: AspectRatio,
+  extra?: string,
+): string {
+  const frame =
+    aspectRatio === "9:16"
+      ? "Compose as a vertical 9:16 shot, subject centered, full body in frame."
+      : aspectRatio === "1:1"
+        ? "Compose as a square 1:1 shot, subject centered, full body in frame."
+        : "Compose as a wide 16:9 cinematic shot, subject centered, full body in frame.";
+  const extraBit =
+    extra && extra.trim()
+      ? ` Additional direction from the user: ${extra.trim().slice(0, 240)}`
+      : "";
+  return [
+    "Image-to-video: animate the exact person in the source photo so they actually DANCE.",
+    "The body must move: feet stepping, knees bending, hips and torso on the beat, arms gesturing.",
+    "Do not pan, zoom, shake, or gently rock a frozen still photo. This is choreography, not a Ken Burns still.",
+    "Keep identical face, age, gender presentation, hair, skin, glasses, body type and clothing.",
+    "One dancer only, full body head-to-toe in frame, fully clothed, tasteful.",
+    dance.prompt,
+    frame,
+    "If the source is a close portrait, reveal a full-body dancing shot of that same person with the same face.",
+    extraBit,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+export function buildDuoPrompt(
+  dance: Dance,
+  aspectRatio: AspectRatio,
+  extra?: string,
+): string {
+  const frame =
+    aspectRatio === "9:16"
+      ? "Vertical 9:16. Both dancers stay in frame, head to toe."
+      : aspectRatio === "1:1"
+        ? "Square 1:1. Both dancers stay in frame, head to toe."
+        : "Wide 16:9 cinematic. Both dancers stay in frame, head to toe.";
+  const extraBit =
+    extra && extra.trim()
+      ? ` Additional direction: ${extra.trim().slice(0, 240)}`
+      : "";
+  return [
+    "Reference-to-video of exactly two people dancing together.",
+    "Dancer A is the exact person in <IMAGE_0>. Dancer B is the exact person in <IMAGE_1>.",
+    "Keep each face, age, hair, skin, glasses, body type and clothing identical to their own photo. Do not swap faces. Do not merge them into one person.",
+    "Animate real bodies: feet stepping, knees bending, hips and torsos on the beat, arms in the dance. Partner connection, not two frozen photos sliding.",
+    "Only these two people. No third dancer. Fully clothed, tasteful.",
+    dance.pair,
+    frame,
+    "If a photo is a close portrait, show that same person full-body with the same face.",
+    extraBit,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+
+===== src/lib/imagine-video.ts =====
+
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { buildDuoPrompt, buildPrompt, danceById, DANCES } from "./dances";
+
+const StartSchema = z.object({
+  imageDataUrl: z.string().min(32).max(2_800_000),
+  partnerDataUrl: z.string().min(32).max(2_800_000).optional(),
+  danceId: z.string(),
+  duration: z.union([z.literal(10), z.literal(15)]),
+  aspectRatio: z.enum(["9:16", "1:1", "16:9"]),
+  extra: z.string().max(240).optional(),
+});
+
+const PollSchema = z.object({
+  requestId: z.string().min(8).max(128),
+});
+
+export const getAiStatus = createServerFn({ method: "POST" }).handler(
+  async (): Promise<{ available: boolean }> => {
+    return { available: Boolean(process.env.XAI_API_KEY) };
+  },
+);
+
+export const startDanceVideo = createServerFn({ method: "POST" })
+  .validator((input: unknown) => StartSchema.parse(input))
+  .handler(async ({ data }) => {
+    const apiKey = process.env.XAI_API_KEY;
+    if (!apiKey) {
+      return {
+        ok: false as const,
+        error: "El estudio de video no está disponible en este momento.",
+      };
+    }
+
+    if (!DANCES.some((d) => d.id === data.danceId)) {
+      return { ok: false as const, error: "Elige un ritmo de la lista." };
+    }
+    if (!data.imageDataUrl.startsWith("data:image/")) {
+      return { ok: false as const, error: "La foto no es válida." };
+    }
+    const partner = data.partnerDataUrl;
+    if (partner && !partner.startsWith("data:image/")) {
+      return { ok: false as const, error: "La segunda foto no es válida." };
+    }
+
+    const dance = danceById(data.danceId);
+    const prompt = partner
+      ? buildDuoPrompt(dance, data.aspectRatio, data.extra)
+      : buildPrompt(dance, data.aspectRatio, data.extra);
+
+    const payload = partner
+      ? {
+          model: "grok-imagine-video-1.5",
+          prompt,
+          reference_images: [{ url: data.imageDataUrl }, { url: partner }],
+          duration: data.duration,
+          aspect_ratio: data.aspectRatio,
+          resolution: "720p",
+          generate_audio: true,
+        }
+      : {
+          model: "grok-imagine-video-1.5",
+          prompt,
+          image: { url: data.imageDataUrl },
+          duration: data.duration,
+          aspect_ratio: data.aspectRatio,
+          resolution: "720p",
+          generate_audio: true,
+        };
+
+    const res = await fetch("https://api.x.ai/v1/videos/generations", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      return { ok: false as const, error: mapHttpError(res.status, detail) };
+    }
+
+    const body = (await res.json()) as { request_id?: string };
+    if (!body.request_id) {
+      return {
+        ok: false as const,
+        error: "No se pudo iniciar el video. Inténtalo de nuevo.",
+      };
+    }
+
+    return { ok: true as const, requestId: body.request_id };
+  });
+
+export const pollDanceVideo = createServerFn({ method: "POST" })
+  .validator((input: unknown) => PollSchema.parse(input))
+  .handler(async ({ data }) => {
+    const apiKey = process.env.XAI_API_KEY;
+    if (!apiKey) {
+      return {
+        status: "failed" as const,
+        error: "El estudio de video no está disponible en este momento.",
+      };
+    }
+
+    const res = await fetch(
+      `https://api.x.ai/v1/videos/${encodeURIComponent(data.requestId)}`,
+      { headers: { Authorization: `Bearer ${apiKey}` } },
+    );
+
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      return { status: "failed" as const, error: mapHttpError(res.status, detail) };
+    }
+
+    const body = (await res.json()) as {
+      status?: string;
+      video?: { url?: string };
+      error?: { message?: string; code?: string };
+    };
+
+    const status = body.status ?? "pending";
+
+    if (status === "done") {
+      const url = body.video?.url;
+      if (!url) {
+        return {
+          status: "failed" as const,
+          error: "El video se generó pero no se pudo abrir.",
+        };
+      }
+      return { status: "done" as const, url };
+    }
+
+    if (status === "failed" || status === "expired") {
+      return {
+        status: "failed" as const,
+        error: friendlyFail(body.error?.message, body.error?.code),
+      };
+    }
+
+    return { status: "pending" as const };
+  });
+
+function mapHttpError(status: number, detail = ""): string {
+  const blob = detail.toLowerCase();
+  if (
+    blob.includes("spending-limit") ||
+    blob.includes("run out of credits") ||
+    blob.includes("out of credits")
+  ) {
+    return "Se acabaron los créditos de video. Recárgalos en grok.com (Uso) y vuelve a pulsar ¡A BAILAR!";
+  }
+  if (status === 401 || status === 403) {
+    return "El estudio de video no está disponible en este momento.";
+  }
+  if (status === 429) {
+    return "Hay mucha demanda. Espera un momento y vuelve a intentarlo.";
+  }
+  if (status === 400) {
+    return "Esta foto o este ritmo no se pudo usar. Prueba con otra toma.";
+  }
+  return "No se pudo generar el video. Inténtalo de nuevo.";
+}
+
+function friendlyFail(message?: string, code?: string): string {
+  const blob = `${code ?? ""} ${message ?? ""}`.toLowerCase();
+  if (
+    blob.includes("spending-limit") ||
+    blob.includes("credits")
+  ) {
+    return "Se acabaron los créditos de video. Recárgalos en grok.com (Uso) y vuelve a pulsar ¡A BAILAR!";
+  }
+  if (blob.includes("moderat") || blob.includes("safety")) {
+    return "Esta foto o este ritmo no se pudo usar. Prueba con otra toma.";
+  }
+  if (blob.includes("invalid")) {
+    return "Revisa la foto y vuelve a intentarlo.";
+  }
+  return "No se pudo terminar el video. Inténtalo de nuevo.";
+}
+
+
+===== src/lib/history.ts =====
+
+import type { AspectRatio, Duration } from "./dances";
+
+const KEY = "baila-conmigo-clips";
+const PHOTO_KEY = "baila-conmigo-photo";
+const PARTNER_KEY = "baila-conmigo-partner";
+const CAST_KEY = "baila-conmigo-cast";
+const MAX = 12;
+
+export type Cast = "solo" | "duo";
+
+export type Clip = {
+  id: string;
+  danceId: string;
+  duration: Duration;
+  aspectRatio: AspectRatio;
+  videoUrl: string;
+  thumb: string;
+  createdAt: number;
+};
+
+export function loadClips(): Clip[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Clip[];
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((c) => c && typeof c.videoUrl === "string")
+      .map((c) => ({
+        ...c,
+        duration: c.duration === 26 ? 26 : 15,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export function saveClip(clip: Clip): Clip[] {
+  const next = [clip, ...loadClips().filter((c) => c.id !== clip.id)].slice(
+    0,
+    MAX,
+  );
+  localStorage.setItem(KEY, JSON.stringify(next));
+  return next;
+}
+
+export function removeClip(id: string): Clip[] {
+  const next = loadClips().filter((c) => c.id !== id);
+  localStorage.setItem(KEY, JSON.stringify(next));
+  return next;
+}
+
+export function loadPhoto(): string | null {
+  return readPhoto(PHOTO_KEY);
+}
+
+export function savePhoto(dataUrl: string) {
+  writePhoto(PHOTO_KEY, dataUrl);
+}
+
+export function loadPartner(): string | null {
+  return readPhoto(PARTNER_KEY);
+}
+
+export function savePartner(dataUrl: string) {
+  writePhoto(PARTNER_KEY, dataUrl);
+}
+
+export function clearPartner() {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(PARTNER_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function loadCast(): Cast {
+  if (typeof window === "undefined") return "solo";
+  try {
+    return localStorage.getItem(CAST_KEY) === "duo" ? "duo" : "solo";
+  } catch {
+    return "solo";
+  }
+}
+
+export function saveCast(cast: Cast) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(CAST_KEY, cast);
+  } catch {
+    /* ignore */
+  }
+}
+
+function readPhoto(key: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const v = localStorage.getItem(key);
+    return v && v.startsWith("data:image/") ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function writePhoto(key: string, dataUrl: string) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(key, dataUrl);
+  } catch {
+    try {
+      const slim = loadClips()
+        .slice(0, 4)
+        .map((c) => ({ ...c, thumb: "" }));
+      localStorage.setItem(KEY, JSON.stringify(slim));
+      localStorage.setItem(key, dataUrl);
+    } catch {
+      /* quota plena: la sesión sigue con la foto en memoria */
+    }
+  }
+}
+
+
+===== src/lib/image.ts =====
+
+const MAX_EDGE = 1024;
+const JPEG_QUALITY = 0.84;
+const MAX_INPUT_BYTES = 12 * 1024 * 1024;
+const IMAGE_NAME =
+  /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i;
+
+export async function compressImage(file: File): Promise<string> {
+  if (file.size > MAX_INPUT_BYTES) {
+    throw new Error("La foto pesa demasiado. Usa una de menos de 12 MB.");
+  }
+  if (!looksLikeImage(file)) {
+    throw new Error("Elige una imagen (JPG, PNG o WEBP).");
+  }
+
+  try {
+    const bitmap = await createImageBitmap(file);
+    return rasterize(bitmap);
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith("La foto")) throw err;
+    const url = await readAsDataUrl(file);
+    if (url.startsWith("data:image/")) return maybeDownscale(url);
+    const fromBlob = await rasterizeViaImg(file);
+    if (fromBlob) return fromBlob;
+    throw new Error("No se pudo leer la foto. Prueba JPG o PNG.");
+  }
+}
+
+function looksLikeImage(file: File): boolean {
+  if (file.type.startsWith("image/")) return true;
+  if (file.type === "" || file.type === "application/octet-stream") {
+    return IMAGE_NAME.test(file.name) || !file.name.includes(".");
+  }
+  return false;
+}
+
+function rasterize(bitmap: ImageBitmap): string {
+  const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("No se pudo preparar la foto.");
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  bitmap.close();
+  return canvas.toDataURL("image/jpeg", JPEG_QUALITY);
+}
+
+async function maybeDownscale(dataUrl: string): Promise<string> {
+  try {
+    const blob = await (await fetch(dataUrl)).blob();
+    const bitmap = await createImageBitmap(blob);
+    return rasterize(bitmap);
+  } catch {
+    return dataUrl;
+  }
+}
+
+function rasterizeViaImg(file: File): Promise<string | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, MAX_EDGE / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext("2d");
+      URL.revokeObjectURL(url);
+      if (!ctx) {
+        resolve(null);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL("image/jpeg", JPEG_QUALITY));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    img.src = url;
+  });
+}
+
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("No se pudo leer la foto."));
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.readAsDataURL(file);
+  });
+}
+
+
+===== src/lib/share.ts =====
+
+export function clipFileName(
+  danceId: string,
+  duration: number,
+  aspect: string,
+): string {
+  return `baila-conmigo-${danceId}-${duration}s-${aspect.replace(":", "x")}.mp4`;
+}
+
+export function clipCaption(danceName: string): string {
+  const tag = danceName.replace(/\s+/g, "");
+  return `Bailando ${danceName} #BailaConmigo #${tag} #danza`;
+}
+
+export async function shareVideo(opts: {
+  url: string;
+  fileName: string;
+  title: string;
+  text: string;
+}): Promise<"shared" | "saved" | "opened" | "aborted"> {
+  const file = await fileFromUrl(opts.url, opts.fileName);
+
+  if (file && canShareFiles(file)) {
+    try {
+      await navigator.share({
+        files: [file],
+        title: opts.title,
+        text: opts.text,
+      });
+      return "shared";
+    } catch (err) {
+      if (isAbort(err)) return "aborted";
+    }
+  }
+
+  if (typeof navigator.share === "function") {
+    try {
+      await navigator.share({
+        title: opts.title,
+        text: opts.text,
+        url: opts.url,
+      });
+      return "shared";
+    } catch (err) {
+      if (isAbort(err)) return "aborted";
+    }
+  }
+
+  if (file) {
+    triggerDownload(file);
+    return "saved";
+  }
+  window.open(opts.url, "_blank", "noopener,noreferrer");
+  return "opened";
+}
+
+export async function saveVideo(url: string, fileName: string): Promise<boolean> {
+  const file = await fileFromUrl(url, fileName);
+  if (!file) {
+    window.open(url, "_blank", "noopener,noreferrer");
+    return false;
+  }
+  triggerDownload(file);
+  return true;
+}
+
+export async function shareApp(): Promise<"shared" | "copied" | "aborted"> {
+  const url = window.location.href;
+  const title = "Baila Conmigo";
+  const text =
+    "App para crear videos de baile con tu foto. Elige el ritmo y arma el clip.";
+  if (typeof navigator.share === "function") {
+    try {
+      await navigator.share({ title, text, url });
+      return "shared";
+    } catch (err) {
+      if (isAbort(err)) return "aborted";
+    }
+  }
+  await navigator.clipboard.writeText(`${text} ${url}`);
+  return "copied";
+}
+
+export async function copyText(value: string) {
+  await navigator.clipboard.writeText(value);
+}
+
+async function fileFromUrl(url: string, fileName: string): Promise<File | null> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    const type = blob.type || "video/mp4";
+    return new File([blob], fileName, { type });
+  } catch {
+    return null;
+  }
+}
+
+function canShareFiles(file: File): boolean {
+  try {
+    return (
+      typeof navigator.share === "function" &&
+      typeof navigator.canShare === "function" &&
+      navigator.canShare({ files: [file] })
+    );
+  } catch {
+    return false;
+  }
+}
+
+function triggerDownload(file: File) {
+  const href = URL.createObjectURL(file);
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = file.name;
+  a.rel = "noopener";
+  a.click();
+  window.setTimeout(() => URL.revokeObjectURL(href), 4000);
+}
+
+function isAbort(err: unknown): boolean {
+  return err instanceof Error && err.name === "AbortError";
+}
+
+
+===== src/routes/index.tsx =====
+
+import { createFileRoute } from "@tanstack/react-router";
+import { Studio } from "@/components/studio";
+
+export const Route = createFileRoute("/")({ component: Home });
+
+function Home() {
+  return <Studio />;
+}

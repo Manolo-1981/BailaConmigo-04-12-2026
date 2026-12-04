@@ -1,7 +1,7 @@
 import { n as TSS_SERVER_FUNCTION, t as createServerFn } from "./ssr.mjs";
-import { a as buildPrompt, i as buildDuoPrompt, n as DANCES, o as danceById } from "./dances-BTTO9PcO.mjs";
+import { a as buildExtendPrompt, i as buildDuoPrompt, n as DANCES, o as buildPrompt, s as danceById } from "./dances-BubiLZoR.mjs";
 import { a as string, i as object, n as literal, o as union, t as _enum } from "../_libs/zod.mjs";
-//#region node_modules/.nitro/vite/services/ssr/assets/imagine-video-CsbAUyCV.js
+//#region node_modules/.nitro/vite/services/ssr/assets/imagine-video-BpsjV7Vu.js
 var createServerRpc = (serverFnMeta, splitImportFn) => {
 	const url = "/_serverFn/" + serverFnMeta.id;
 	return Object.assign(splitImportFn, {
@@ -99,6 +99,84 @@ var startDanceVideo = createServerFn({ method: "POST" }).validator((input) => St
 		requestId: body.request_id
 	};
 });
+var ExtendSchema = object({
+	videoUrl: string().min(12).max(16e3),
+	danceId: string(),
+	people: union([literal(1), literal(2)]).optional(),
+	extra: string().max(240).optional()
+});
+var extendDanceVideo_createServerFn_handler = createServerRpc({
+	id: "b575fce9d53dbae0b6f0db58b9a9c97f796e2d17bdfe230714ad733a87bbb7a6",
+	name: "extendDanceVideo",
+	filename: "src/lib/imagine-video.ts"
+}, (opts) => extendDanceVideo.__executeServer(opts));
+var extendDanceVideo = createServerFn({ method: "POST" }).validator((input) => ExtendSchema.parse(input)).handler(extendDanceVideo_createServerFn_handler, async ({ data }) => {
+	const apiKey = process.env.XAI_API_KEY;
+	if (!apiKey) return {
+		ok: false,
+		error: "El estudio de video no está disponible en este momento."
+	};
+	if (!DANCES.some((d) => d.id === data.danceId)) return {
+		ok: false,
+		error: "Elige un ritmo de la lista."
+	};
+	if (!allowedVideoUrl(data.videoUrl)) return {
+		ok: false,
+		error: "Este video no se puede extender. Genera el baile de nuevo y extiéndelo enseguida."
+	};
+	const dance = danceById(data.danceId);
+	const people = data.people === 2 ? 2 : 1;
+	const res = await fetch("https://api.x.ai/v1/videos/extensions", {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/json",
+			Authorization: `Bearer ${apiKey}`
+		},
+		body: JSON.stringify({
+			model: "grok-imagine-video",
+			prompt: buildExtendPrompt(dance, people, data.extra),
+			duration: 10,
+			video: { url: data.videoUrl }
+		})
+	});
+	if (!res.ok) {
+		const detail = await res.text().catch(() => "");
+		return {
+			ok: false,
+			error: mapExtendError(res.status, detail)
+		};
+	}
+	const body = await res.json();
+	if (!body.request_id) return {
+		ok: false,
+		error: "No se pudo extender el video. Inténtalo de nuevo."
+	};
+	return {
+		ok: true,
+		requestId: body.request_id
+	};
+});
+function allowedVideoUrl(value) {
+	try {
+		const url = new URL(value);
+		if (url.protocol !== "https:" || url.username || url.password) return false;
+		const host = url.hostname.toLowerCase();
+		if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal") || host === "0.0.0.0") return false;
+		if (/^(127\.|10\.|192\.168\.|169\.254\.)/.test(host)) return false;
+		return host.includes(".");
+	} catch {
+		return false;
+	}
+}
+function mapExtendError(status, detail = "") {
+	const blob = detail.toLowerCase();
+	if (blob.includes("spending-limit") || blob.includes("run out of credits") || blob.includes("out of credits")) return "Se acabaron los créditos de video. Recárgalos en grok.com (Uso) y vuelve a pulsar Extender.";
+	if (blob.includes("too long") || blob.includes("exceed") || blob.includes("longer than") || blob.includes("maximum") || blob.includes("15 second") || blob.includes("15s")) return "Este video ya es muy largo para extenderlo. Extiende el baile recién generado, de hasta 15 segundos.";
+	if (status === 401 || status === 403) return "El estudio de video no está disponible en este momento.";
+	if (status === 429) return "Hay mucha demanda. Espera un momento y vuelve a intentarlo.";
+	if (status === 400) return "No se pudo extender este video. Genera el baile otra vez y pulsa Extender enseguida.";
+	return "No se pudo extender el video. Inténtalo de nuevo.";
+}
 var pollDanceVideo_createServerFn_handler = createServerRpc({
 	id: "7423ab618f657bad0fda1fc258c92466955786beb465b5a1e16885e3cbaa84a2",
 	name: "pollDanceVideo",
@@ -153,4 +231,4 @@ function friendlyFail(message, code) {
 	return "No se pudo terminar el video. Inténtalo de nuevo.";
 }
 //#endregion
-export { getAiStatus_createServerFn_handler, pollDanceVideo_createServerFn_handler, startDanceVideo_createServerFn_handler };
+export { extendDanceVideo_createServerFn_handler, getAiStatus_createServerFn_handler, pollDanceVideo_createServerFn_handler, startDanceVideo_createServerFn_handler };

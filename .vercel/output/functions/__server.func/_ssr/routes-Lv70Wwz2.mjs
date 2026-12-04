@@ -2,14 +2,14 @@ import { i as __toESM } from "../_runtime.mjs";
 import { n as require_react } from "../_libs/@radix-ui/react-compose-refs+[...].mjs";
 import { x as require_jsx_runtime } from "../_libs/@tanstack/react-router+[...].mjs";
 import { n as TSS_SERVER_FUNCTION, r as getServerFnById, t as createServerFn } from "./ssr.mjs";
-import { n as DANCES, o as danceById, r as DURATIONS, t as ASPECTS } from "./dances-BTTO9PcO.mjs";
+import { n as DANCES, r as DURATIONS, s as danceById, t as ASPECTS } from "./dances-BubiLZoR.mjs";
 import { a as string, i as object, n as literal, o as union, t as _enum } from "../_libs/zod.mjs";
-import { a as RotateCcw, c as Music2, d as FolderOpen, f as Download, i as Share2, l as LoaderCircle, m as Camera, o as Play, p as Copy, r as Trash2, s as Pause, t as Users, u as ImagePlus } from "../_libs/lucide-react.mjs";
+import { a as RotateCcw, c as Music2, d as FolderOpen, f as FastForward, h as Camera, i as Share2, l as LoaderCircle, m as Copy, o as Play, p as Download, r as Trash2, s as Pause, t as Users, u as ImagePlus } from "../_libs/lucide-react.mjs";
 import { n as toast } from "../_libs/sonner.mjs";
 import { n as clsx, t as cva } from "../_libs/class-variance-authority+clsx.mjs";
 import { t as Slot } from "../_libs/radix-ui__react-slot.mjs";
 import { t as twMerge } from "../_libs/tailwind-merge.mjs";
-//#region node_modules/.nitro/vite/services/ssr/assets/routes-ulZS3Sml.js
+//#region node_modules/.nitro/vite/services/ssr/assets/routes-Lv70Wwz2.js
 var import_react = /* @__PURE__ */ __toESM(require_react());
 var import_jsx_runtime = require_jsx_runtime();
 function cn(...inputs) {
@@ -229,6 +229,13 @@ var StartSchema = object({
 var PollSchema = object({ requestId: string().min(8).max(128) });
 var getAiStatus = createServerFn({ method: "POST" }).handler(createSsrRpc("7971a6082667431fbf2a32a39aa2edf41e7cc14b235bf9d50384ed3284a0ae5c"));
 var startDanceVideo = createServerFn({ method: "POST" }).validator((input) => StartSchema.parse(input)).handler(createSsrRpc("5bcfd3724870a8f66f04e9a7d439bff6d9085cf7d8d0bb54585689f8fb7e1050"));
+var ExtendSchema = object({
+	videoUrl: string().min(12).max(16e3),
+	danceId: string(),
+	people: union([literal(1), literal(2)]).optional(),
+	extra: string().max(240).optional()
+});
+var extendDanceVideo = createServerFn({ method: "POST" }).validator((input) => ExtendSchema.parse(input)).handler(createSsrRpc("b575fce9d53dbae0b6f0db58b9a9c97f796e2d17bdfe230714ad733a87bbb7a6"));
 var pollDanceVideo = createServerFn({ method: "POST" }).validator((input) => PollSchema.parse(input)).handler(createSsrRpc("7423ab618f657bad0fda1fc258c92466955786beb465b5a1e16885e3cbaa84a2"));
 function clipFileName(danceId, duration, aspect) {
 	return `baila-conmigo-${danceId}-${duration}s-${aspect.replace(":", "x")}.mp4`;
@@ -331,6 +338,13 @@ var HINTS = [
 	"Afinando el ritmo",
 	"Cerrando la toma"
 ];
+var EXTEND_HINTS = [
+	"Siguiendo el mismo ritmo",
+	"Sin cortar el paso",
+	"Alargando el baile",
+	"Moviendo el cuerpo otra vez",
+	"Cerrando la continuación"
+];
 function Studio() {
 	const [cast, setCast] = (0, import_react.useState)("solo");
 	const [photo, setPhoto] = (0, import_react.useState)(null);
@@ -350,12 +364,14 @@ function Studio() {
 	const [dragOver, setDragOver] = (0, import_react.useState)(null);
 	const [reading, setReading] = (0, import_react.useState)(null);
 	const [dancing, setDancing] = (0, import_react.useState)(false);
+	const [continuing, setContinuing] = (0, import_react.useState)(false);
 	const fileRef = (0, import_react.useRef)(null);
 	const fileBRef = (0, import_react.useRef)(null);
 	const cameraRef = (0, import_react.useRef)(null);
 	const cameraBRef = (0, import_react.useRef)(null);
 	const videoRef = (0, import_react.useRef)(null);
 	const startedAt = (0, import_react.useRef)(0);
+	const thumbRef = (0, import_react.useRef)(null);
 	const dance = (0, import_react.useMemo)(() => danceById(danceId), [danceId]);
 	const busy = phase === "starting" || phase === "generating";
 	const duo = cast === "duo";
@@ -408,7 +424,7 @@ function Studio() {
 						duration: meta.duration,
 						aspectRatio: meta.aspect,
 						videoUrl: result.url,
-						thumb: meta.photo ?? "",
+						thumb: thumbRef.current || meta.photo || "",
 						createdAt: Date.now()
 					}));
 					toast.success("Tu baile está listo");
@@ -487,6 +503,8 @@ function Studio() {
 		setVideoUrl(null);
 		setDancing(false);
 		setHintIndex(0);
+		setContinuing(false);
+		thumbRef.current = null;
 		startedAt.current = Date.now();
 		setElapsed(0);
 		try {
@@ -523,7 +541,49 @@ function Studio() {
 		setPhase("idle");
 		setError(null);
 		setRequestId(null);
+		setContinuing(false);
 	};
+	const extendDance = (0, import_react.useCallback)(async () => {
+		if (!videoUrl || busy) return;
+		const sourceUrl = videoUrl;
+		setPhase("starting");
+		setError(null);
+		setVideoUrl(null);
+		setDancing(false);
+		setHintIndex(0);
+		setContinuing(true);
+		thumbRef.current = null;
+		startedAt.current = Date.now();
+		setElapsed(0);
+		try {
+			const result = await extendDanceVideo({ data: {
+				videoUrl: sourceUrl,
+				danceId,
+				people: duo ? 2 : 1,
+				extra: extra.trim() || void 0
+			} });
+			if (!result.ok) {
+				setVideoUrl(sourceUrl);
+				setPhase("done");
+				setError(result.error);
+				toast.error(result.error);
+				return;
+			}
+			setRequestId(result.requestId);
+			setPhase("generating");
+		} catch {
+			setVideoUrl(sourceUrl);
+			setPhase("done");
+			setError("No se pudo extender el baile. Inténtalo de nuevo.");
+			toast.error("No se pudo extender el baile. Inténtalo de nuevo.");
+		}
+	}, [
+		videoUrl,
+		busy,
+		danceId,
+		duo,
+		extra
+	]);
 	const toggleDance = () => {
 		if (!photo || duo && !partner) {
 			toast.error(duo ? "Sube las dos fotos." : "Elige una foto primero.");
@@ -597,7 +657,7 @@ function Studio() {
 				videoUrl,
 				danceId,
 				phase,
-				hint: HINTS[hintIndex],
+				hint: continuing ? EXTEND_HINTS[hintIndex] : HINTS[hintIndex],
 				elapsed,
 				ratio: stageRatio,
 				widthClass: stageWidth,
@@ -773,6 +833,50 @@ function Studio() {
 								children: a.label
 							}, a.id))
 						})] })]
+					}),
+					phase === "done" && videoUrl ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-3 rounded-[var(--radius-xl)] bg-surface p-4 shadow-[0_0_0_1px_rgba(255,255,255,0.08)]",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Label, { children: "Extender" }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+								className: "text-sm leading-relaxed text-muted",
+								children: [
+									"Sigue desde el final, con el mismo ritmo:",
+									" ",
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "text-fg",
+										children: dance.name
+									}),
+									". El video nuevo junta lo ya bailado y diez segundos más."
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+								type: "button",
+								size: "lg",
+								variant: "primary",
+								className: "w-full",
+								disabled: busy,
+								onClick: () => void extendDance(),
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FastForward, { className: "size-4" }), "Extender el baile"]
+							})
+						]
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-3 rounded-[var(--radius-xl)] bg-surface p-4 shadow-[0_0_0_1px_rgba(255,255,255,0.08)]",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Label, { children: "Extender" }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-sm leading-relaxed text-muted",
+								children: "Cuando el video esté listo, este módulo lo continúa desde el final, con el mismo ritmo, en un solo video."
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+								type: "button",
+								size: "lg",
+								variant: "secondary",
+								className: "w-full",
+								disabled: true,
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FastForward, { className: "size-4" }), "Extender el baile"]
+							})
+						]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Label, { children: "Dirección extra" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 						value: extra,

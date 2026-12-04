@@ -4,6 +4,7 @@ import {
   Copy,
   Download,
   FolderOpen,
+  FastForward,
   ImagePlus,
   LoaderCircle,
   Music2,
@@ -28,6 +29,7 @@ import {
 import { loadCast, loadClips, loadPartner, loadPhoto, removeClip, saveCast, saveClip, savePartner, savePhoto, type Cast, type Clip } from "@/lib/history";
 import { compressImage } from "@/lib/image";
 import {
+  extendDanceVideo,
   getAiStatus,
   pollDanceVideo,
   startDanceVideo,
@@ -51,6 +53,14 @@ const HINTS = [
   "Cerrando la toma",
 ];
 
+const EXTEND_HINTS = [
+  "Siguiendo el mismo ritmo",
+  "Sin cortar el paso",
+  "Alargando el baile",
+  "Moviendo el cuerpo otra vez",
+  "Cerrando la continuación",
+];
+
 export function Studio() {
   const [cast, setCast] = useState<Cast>("solo");
   const [photo, setPhoto] = useState<string | null>(null);
@@ -70,12 +80,14 @@ export function Studio() {
   const [dragOver, setDragOver] = useState<"a" | "b" | null>(null);
   const [reading, setReading] = useState<"a" | "b" | null>(null);
   const [dancing, setDancing] = useState(false);
+  const [continuing, setContinuing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const fileBRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const cameraBRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const startedAt = useRef<number>(0);
+  const thumbRef = useRef<string | null>(null);
 
   const dance = useMemo(() => danceById(danceId), [danceId]);
   const busy = phase === "starting" || phase === "generating";
@@ -130,7 +142,7 @@ export function Studio() {
               duration: meta.duration,
               aspectRatio: meta.aspect,
               videoUrl: result.url,
-              thumb: meta.photo ?? "",
+              thumb: thumbRef.current || meta.photo || "",
               createdAt: Date.now(),
             }),
           );
@@ -226,6 +238,8 @@ export function Studio() {
     setVideoUrl(null);
     setDancing(false);
     setHintIndex(0);
+    setContinuing(false);
+    thumbRef.current = null;
     startedAt.current = Date.now();
     setElapsed(0);
     try {
@@ -258,7 +272,46 @@ export function Studio() {
     setPhase("idle");
     setError(null);
     setRequestId(null);
+    setContinuing(false);
   };
+
+  const extendDance = useCallback(async () => {
+    if (!videoUrl || busy) return;
+    const sourceUrl = videoUrl;
+    setPhase("starting");
+    setError(null);
+    setVideoUrl(null);
+    setDancing(false);
+    setHintIndex(0);
+    setContinuing(true);
+    thumbRef.current = null;
+    startedAt.current = Date.now();
+    setElapsed(0);
+    try {
+      const result = await extendDanceVideo({
+        data: {
+          videoUrl: sourceUrl,
+          danceId,
+          people: duo ? 2 : 1,
+          extra: extra.trim() || undefined,
+        },
+      });
+      if (!result.ok) {
+        setVideoUrl(sourceUrl);
+        setPhase("done");
+        setError(result.error);
+        toast.error(result.error);
+        return;
+      }
+      setRequestId(result.requestId);
+      setPhase("generating");
+    } catch {
+      setVideoUrl(sourceUrl);
+      setPhase("done");
+      setError("No se pudo extender el baile. Inténtalo de nuevo.");
+      toast.error("No se pudo extender el baile. Inténtalo de nuevo.");
+    }
+  }, [videoUrl, busy, danceId, duo, extra]);
 
   const toggleDance = () => {
     if (!photo || (duo && !partner)) {
@@ -349,7 +402,7 @@ export function Studio() {
           videoUrl={videoUrl}
           danceId={danceId}
           phase={phase}
-          hint={HINTS[hintIndex]}
+          hint={continuing ? EXTEND_HINTS[hintIndex] : HINTS[hintIndex]}
           elapsed={elapsed}
           ratio={stageRatio}
           widthClass={stageWidth}
@@ -590,6 +643,40 @@ export function Studio() {
               </div>
             </div>
           </div>
+
+          {phase === "done" && videoUrl ? (
+            <div className="space-y-3 rounded-[var(--radius-xl)] bg-surface p-4 shadow-[0_0_0_1px_rgba(255,255,255,0.08)]">
+              <Label>Extender</Label>
+              <p className="text-sm leading-relaxed text-muted">
+                Sigue desde el final, con el mismo ritmo:{" "}
+                <span className="text-fg">{dance.name}</span>. El video nuevo
+                junta lo ya bailado y diez segundos más.
+              </p>
+              <Button
+                type="button"
+                size="lg"
+                variant="primary"
+                className="w-full"
+                disabled={busy}
+                onClick={() => void extendDance()}
+              >
+                <FastForward className="size-4" />
+                Extender el baile
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-3 rounded-[var(--radius-xl)] bg-surface p-4 shadow-[0_0_0_1px_rgba(255,255,255,0.08)]">
+              <Label>Extender</Label>
+              <p className="text-sm leading-relaxed text-muted">
+                Cuando el video esté listo, este módulo lo continúa desde el
+                final, con el mismo ritmo, en un solo video.
+              </p>
+              <Button type="button" size="lg" variant="secondary" className="w-full" disabled>
+                <FastForward className="size-4" />
+                Extender el baile
+              </Button>
+            </div>
+          )}
 
           <div>
             <Label>Dirección extra</Label>

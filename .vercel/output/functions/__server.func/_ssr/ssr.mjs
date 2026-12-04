@@ -104,7 +104,7 @@ var HEADERS = { TSS_SHELL: "X-TSS_SHELL" };
 * the dev styles URL for route-scoped CSS collection.
 */
 async function getStartManifest(matchedRoutes) {
-	const { tsrStartManifest } = await import("../_tanstack-start-manifest_v-DIB9xV1j.mjs");
+	const { tsrStartManifest } = await import("../_tanstack-start-manifest_v-5XzWVJOX.mjs");
 	const startManifest = tsrStartManifest();
 	let routes = startManifest.routes;
 	routes[rootRouteId];
@@ -126,15 +126,19 @@ async function getStartManifest(matchedRoutes) {
 var manifest = {
 	"5bcfd3724870a8f66f04e9a7d439bff6d9085cf7d8d0bb54585689f8fb7e1050": {
 		functionName: "startDanceVideo_createServerFn_handler",
-		importer: () => import("./imagine-video-CsbAUyCV.mjs")
+		importer: () => import("./imagine-video-BpsjV7Vu.mjs")
 	},
 	"7423ab618f657bad0fda1fc258c92466955786beb465b5a1e16885e3cbaa84a2": {
 		functionName: "pollDanceVideo_createServerFn_handler",
-		importer: () => import("./imagine-video-CsbAUyCV.mjs")
+		importer: () => import("./imagine-video-BpsjV7Vu.mjs")
 	},
 	"7971a6082667431fbf2a32a39aa2edf41e7cc14b235bf9d50384ed3284a0ae5c": {
 		functionName: "getAiStatus_createServerFn_handler",
-		importer: () => import("./imagine-video-CsbAUyCV.mjs")
+		importer: () => import("./imagine-video-BpsjV7Vu.mjs")
+	},
+	"b575fce9d53dbae0b6f0db58b9a9c97f796e2d17bdfe230714ad733a87bbb7a6": {
+		functionName: "extendDanceVideo_createServerFn_handler",
+		importer: () => import("./imagine-video-BpsjV7Vu.mjs")
 	}
 };
 async function getServerFnById(id, access) {
@@ -1539,7 +1543,7 @@ var getBaseManifest = getProdBaseManifest;
 var createEarlyHintsForRequest = createEarlyHintsCollector;
 async function loadEntries() {
 	const [routerEntry, startEntry, pluginAdapters] = await Promise.all([
-		import("./router-DGubLedl.mjs").then((n) => n.t),
+		import("./router-BflzOmHz.mjs").then((n) => n.t),
 		import("./start-5Z2QO8AU.mjs"),
 		import("./empty-plugin-adapters-D9UWiqvJ.mjs")
 	]);

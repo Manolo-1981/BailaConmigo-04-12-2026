@@ -138,6 +138,19 @@ var Download = createLucideIcon("download", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var FastForward = createLucideIcon("fast-forward", [["polygon", {
+	points: "13 19 22 12 13 5 13 19",
+	key: "587y9g"
+}], ["polygon", {
+	points: "2 19 11 12 2 5 2 19",
+	key: "3pweh0"
+}]]);
+/**
+* @license lucide-react v0.510.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var FolderOpen = createLucideIcon("folder-open", [["path", {
 	d: "m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2",
 	key: "usdka0"
@@ -362,4 +375,4 @@ var Users = createLucideIcon("users", [
 	}]
 ]);
 //#endregion
-export { RotateCcw as a, Music2 as c, FolderOpen as d, Download as f, Share2 as i, LoaderCircle as l, Camera as m, TriangleAlert as n, Play as o, Copy as p, Trash2 as r, Pause as s, Users as t, ImagePlus as u };
+export { RotateCcw as a, Music2 as c, FolderOpen as d, FastForward as f, Camera as h, Share2 as i, LoaderCircle as l, Copy as m, TriangleAlert as n, Play as o, Download as p, Trash2 as r, Pause as s, Users as t, ImagePlus as u };
