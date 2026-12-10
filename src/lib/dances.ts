@@ -138,6 +138,16 @@ export const DANCES: Dance[] = [
     pair:
       "They dance classic disco as a pair: pointing, hip rolls, side steps, a shared spin and a pose under a mirror ball. Four-on-the-floor disco beat. Fully clothed and joyful.",
   },
+  {
+    id: "twist",
+    name: "Twist",
+    origin: "Años 60",
+    beat: "Rítmico, giratorio",
+    prompt:
+      "The same person from the photo — identical face, age, skin, hair, glasses if any, body and clothing — dances the classic 1960s Twist: feet planted close together, knees together, twisting the body from side to side on the balls of the feet, arms swinging naturally or pointing, energetic and fun. Full body visible head to toe. Upbeat 60s rock and roll Twist music with electric guitar and drums, on the beat. Retro dance floor with warm lights, period atmosphere. Preserve identity exactly. No extra people, fully clothed, tasteful.",
+    pair:
+      "They dance the classic 1960s Twist as a pair facing each other: feet close, knees together, twisting bodies side to side in rhythm, arms swinging, smiling and energetic. Upbeat 60s Twist music on the beat. Fully clothed, tasteful, retro atmosphere.",
+  },
 ];
 
 export function danceById(id: string): Dance {
