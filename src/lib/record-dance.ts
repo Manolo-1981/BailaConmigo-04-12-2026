@@ -18,6 +18,7 @@ const WAVE: Record<string, (t: number) => Motion> = {
   vals: (t) => wave(t, 2.1, 12, 18, 0, 0.02),
   hiphop: (t) => hop(t, 0.8),
   samba: (t) => wave(t, 0.48, 5, 10, 6, 0.04),
+  twist: (t) => twistMotion(t),
 };
 
 export async function recordLocalDance(opts: {
@@ -115,6 +116,17 @@ function hop(t: number, period: number): Motion {
   return { rot: (p < 0.5 ? -1 : 1) * 6, x: 0, y: -up * 18, scale: 1 + up * 0.04 };
 }
 
+function twistMotion(t: number): Motion {
+  const period = 0.55;
+  const s = Math.sin((t / period) * Math.PI * 2);
+  return {
+    rot: s * 22,
+    x: s * 6,
+    y: Math.abs(s) * 4,
+    scale: 1 + Math.abs(s) * 0.03,
+  };
+}
+
 function paintFrame(
   ctx: CanvasRenderingContext2D,
   floor: HTMLImageElement,
@@ -194,8 +206,8 @@ function pulseBeat(
   const bpm =
     danceId === "vals" || danceId === "tango" || danceId === "bachata"
       ? 88
-      : danceId === "cueca" || danceId === "samba" || danceId === "cumbia"
-        ? 118
+      : danceId === "cueca" || danceId === "samba" || danceId === "cumbia" || danceId === "twist"
+        ? 128
         : 104;
   const step = 60 / bpm;
   const master = audio.createGain();
